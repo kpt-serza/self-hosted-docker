@@ -1,0 +1,15 @@
+# Opt-in migration to a separate, reachable MySQL/MariaDB server.
+services:
+  gitea:
+    environment:
+      GITEA__database__DB_TYPE: mysql
+      GITEA__database__HOST: ${GITEA_DB_HOST:-host.docker.internal:3306}
+      GITEA__database__NAME: ${GITEA_DB_NAME:-gitea}
+      GITEA__database__USER: ${GITEA_DB_USER:-gitea}
+      GITEA__database__PASSWD__FILE: /run/secrets/gitea_db
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    secrets: [gitea_db]
+secrets:
+  gitea_db:
+    file: ./runtime/gitea_db

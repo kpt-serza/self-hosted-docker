@@ -1,0 +1,10 @@
+# Opt-in only: keeps the existing host web directory without copying it into Git.
+services:
+  webik:
+    volumes:
+      - type: bind
+        source: ${LEGACY_WEB_DIR:-/var/www/webik}
+        target: /var/www/html
+        read_only: true
+        bind:
+          create_host_path: false

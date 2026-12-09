@@ -1,0 +1,8 @@
+# Optional. Supply a certificate trusted by your clients and its private key first.
+services:
+  reverse-proxy:
+    ports:
+      - "${TLS_BIND_IP:-127.0.0.1}:${TLS_PORT:-8443}:443"
+    volumes:
+      - ./proxy/tls.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./runtime/tls:/etc/nginx/tls:ro

@@ -1,0 +1,233 @@
+name: kolej-infra
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+x-defaults: &defaults
+  restart: unless-stopped
+  logging: *logging
+  security_opt:
+    - no-new-privileges:true
+services:
+  reverse-proxy:
+    <<: *defaults
+    image: nginx:1.28-alpine
+    ports:
+      - "${BIND_IP:-127.0.0.1}:${WEB_PORT:-8080}:80"
+    environment:
+      JELLYFIN_UPSTREAM: ${JELLYFIN_UPSTREAM:-host.docker.internal:8096}
+      NGINX_ENVSUBST_FILTER: '^JELLYFIN_UPSTREAM$'
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    volumes:
+      - ./proxy/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+    depends_on:
+      webik:
+        condition: service_healthy
+    networks: [frontend]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1/healthz']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+  webik:
+    <<: *defaults
+    image: ${WEB_IMAGE:-homelab-web:local}
+    build: ./web
+    environment:
+      DB_HOST: database
+      DB_NAME: tipovacka
+      DB_USER: webik
+      DB_PASSWORD_FILE: /run/secrets/db_app
+      TZ: ${TZ:-Europe/Prague}
+    secrets: [db_app]
+    volumes:
+      - ./runtime/history:/var/www/html/_radio:ro
+    depends_on:
+      database:
+        condition: service_healthy
+    networks: [frontend, backend]
+    healthcheck:
+      test: [CMD, curl, -fsS, 'http://127.0.0.1/healthz.php']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+  database:
+    <<: *defaults
+    image: mariadb:10.11
+    environment:
+      MARIADB_DATABASE: tipovacka
+      MARIADB_USER: webik
+      MARIADB_PASSWORD_FILE: /run/secrets/db_app
+      MARIADB_ROOT_PASSWORD_FILE: /run/secrets/db_root
+      TZ: ${TZ:-Europe/Prague}
+    secrets: [db_root, db_app]
+    volumes:
+      - db_data:/var/lib/mysql
+    networks: [backend]
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+  icecast:
+    <<: *defaults
+    profiles: [radio]
+    build: ./radio/icecast
+    ports:
+      - "${BIND_IP:-127.0.0.1}:${ICECAST_PORT:-8085}:8000"
+    volumes:
+      - ./runtime/icecast.xml:/etc/icecast2/icecast.xml:ro
+    networks: [radio]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: [/tmp]
+    healthcheck:
+      test: [CMD, curl, -fsS, 'http://127.0.0.1:8000/status-json.xsl']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+  shoutcast:
+    <<: *defaults
+    profiles: [radio]
+    image: debian:bookworm-slim
+    user: "${SERVICE_UID:-10001}:${SERVICE_GID:-10001}"
+    working_dir: /app
+    command: [/app/sc_serv, /app/sc_serv.conf]
+    platform: linux/amd64
+    ports:
+      - "${BIND_IP:-127.0.0.1}:${SHOUTCAST_PORT:-8002}:8001"
+    volumes:
+      - type: bind
+        source: ${SHOUTCAST_BINARY:-./shoutcast/sc_serv}
+        target: /app/sc_serv
+        read_only: true
+        bind:
+          create_host_path: false
+      - ./runtime/sc_serv.conf:/app/sc_serv.conf:ro
+      - ./runtime/shoutcast/logs:/app/logs
+      - ./runtime/shoutcast/control:/app/control
+    networks: [radio]
+    cap_drop: [ALL]
+  liquidsoap:
+    <<: *defaults
+    profiles: [radio]
+    image: ${LIQUIDSOAP_IMAGE:-savonet/liquidsoap:v2.1.4}
+    user: "${SERVICE_UID:-10001}:${SERVICE_GID:-10001}"
+    entrypoint: [liquidsoap]
+    command: [/app/script.liq]
+    environment:
+      HOME: /tmp
+      TZ: ${TZ:-Europe/Prague}
+    depends_on:
+      icecast:
+        condition: service_healthy
+      shoutcast:
+        condition: service_started
+    volumes:
+      - ./runtime/script.liq:/app/script.liq:ro
+      - type: bind
+        source: ${MUSIC_DIR:-./music}
+        target: /music
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [radio]
+    cap_drop: [ALL]
+  history:
+    <<: *defaults
+    profiles: [radio]
+    build: ./radio/history
+    user: "${SERVICE_UID:-10001}:${SERVICE_GID:-10001}"
+    environment:
+      HISTORY_FILE: /history/history.json
+      TZ: ${TZ:-Europe/Prague}
+    depends_on:
+      shoutcast:
+        condition: service_started
+    volumes:
+      - ./runtime/history:/history
+    networks: [radio]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: [/tmp]
+  gitea:
+    <<: *defaults
+    image: ${GITEA_IMAGE:-gitea/gitea:1.26}
+    environment:
+      USER_UID: '1000'
+      USER_GID: '1000'
+      GITEA__database__DB_TYPE: sqlite3
+      GITEA__server__DOMAIN: ${GITEA_DOMAIN:-localhost}
+      GITEA__server__SSH_DOMAIN: ${GITEA_DOMAIN:-localhost}
+      GITEA__server__ROOT_URL: ${GITEA_ROOT_URL:-http://localhost:3000/}
+      GITEA__server__SSH_PORT: ${GITEA_SSH_PORT:-2222}
+      GITEA__service__DISABLE_REGISTRATION: 'true'
+      GITEA__service__REQUIRE_SIGNIN_VIEW: 'true'
+      GITEA__repository__DEFAULT_PRIVATE: private
+      GITEA__actions__ENABLED: 'true'
+      GITEA__security__REVERSE_PROXY_LIMIT: '0'
+      GITEA__security__REVERSE_PROXY_TRUSTED_PROXIES: '127.0.0.1/32,::1/128'
+    ports:
+      - "${ADMIN_BIND_IP:-127.0.0.1}:${GITEA_PORT:-3000}:3000"
+      - "${ADMIN_BIND_IP:-127.0.0.1}:${GITEA_SSH_PORT:-2222}:22"
+    volumes:
+      - gitea_data:/data
+    networks: [ci]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:3000/api/healthz']
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+  gitea-runner:
+    <<: *defaults
+    profiles: [ci]
+    image: ${RUNNER_IMAGE:-gitea/act_runner:0.2.13}
+    depends_on:
+      gitea:
+        condition: service_healthy
+    environment:
+      CONFIG_FILE: /config.yaml
+      GITEA_INSTANCE_URL: http://gitea:3000/
+      GITEA_RUNNER_REGISTRATION_TOKEN_FILE: /run/secrets/runner_token
+      GITEA_RUNNER_NAME: kolej-ci
+    secrets: [runner_token]
+    volumes:
+      - runner_data:/data
+      - ./ci/runner.yaml:/config.yaml:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks: [ci]
+  portainer:
+    <<: *defaults
+    profiles: [management]
+    image: ${PORTAINER_IMAGE:-portainer/portainer-ce:lts}
+    ports:
+      - "${ADMIN_BIND_IP:-127.0.0.1}:${PORTAINER_PORT:-9443}:9443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - portainer_data:/data
+    networks: [management]
+networks:
+  frontend: {}
+  backend:
+    internal: true
+  radio: {}
+  ci:
+    name: kolej-ci
+  management: {}
+volumes:
+  db_data: {}
+  gitea_data: {}
+  runner_data: {}
+  portainer_data: {}
+secrets:
+  db_app:
+    file: ./runtime/db_app
+  db_root:
+    file: ./runtime/db_root
+  runner_token:
+    file: ./runtime/runner_token

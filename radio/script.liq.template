@@ -1,0 +1,9 @@
+set("log.file", false)
+set("log.stdout", true)
+radio = playlist(id="dnb_radio", mode="random", reload_mode="watch", prefetch=1, "/music")
+radio = mksafe(radio)
+output.icecast(%mp3(bitrate=320), host="icecast", port=8000,
+  password="@ICE_SOURCE@", mount="radio.mp3", name="Radio Kolej",
+  description="Drum and Bass Stream", genre="DnB", public=false, radio)
+output.shoutcast(%mp3(bitrate=128), host="shoutcast", port=8001,
+  password="@SC_SOURCE@", name="Radio Kolej", genre="DnB", public=false, radio)

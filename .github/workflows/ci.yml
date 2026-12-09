@@ -1,0 +1,20 @@
+name: Infrastructure CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y python3-yaml php-cli jq xmlstarlet
+      - run: bash scripts/test.sh
+      - run: |
+          python3 scripts/init.py
+          docker compose --profile '*' config --quiet
+          docker compose up -d --build --wait --wait-timeout 240 database webik reverse-proxy
+          bash scripts/smoke.sh
+      - if: always()
+        run: docker compose down

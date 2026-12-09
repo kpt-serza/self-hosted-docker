@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+/runtime/
+/backups/
+/db_data/
+/gitea_data/
+/gitea_runner_data/
+/portainer_data/
+/music/
+/shoutcast/sc_serv
+*.pem
+*.key
+*.log
+.runner
+__pycache__/
