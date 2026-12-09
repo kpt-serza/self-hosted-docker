@@ -68,3 +68,7 @@ Release skript je určen pro image build, nikoli pro režim legacy bind mount. A
 - [Výsledek lokální validace](docs/VALIDATION.md)
 
 Projekt nepřidává Kubernetes: pro tento rozsah je Compose vhodný. Vlastní zdrojový kód, licence použitých komponent a provozní data zůstávají oddělené.
+
+## Poznámka k vývoji
+
+Tento projekt vznikl formou tzv. vibe codingu (za výrazné pomoci AI nástrojů) s důrazem na rychlé prototypování a odladění přesně podle mých potřeb.
