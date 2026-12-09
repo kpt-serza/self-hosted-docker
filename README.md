@@ -1,4 +1,4 @@
-# Radio Kolej · Docker infrastructure
+# Radio · Docker infrastructure
 
 Primárně pro Linux / Docker Compose v2.
 
