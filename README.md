@@ -1,6 +1,6 @@
 # Radio Kolej · Docker infrastructure
 
-Vyčištěná modernizace původního `kpt-serza/docker`. Odděluje zdrojový kód, provozní data a tajné údaje. Deset služeb (původních devět + logger historie), pět izolovaných Docker sítí a volitelné profily. Primárně pro Linux / Docker Compose v2.
+Primárně pro Linux / Docker Compose v2.
 
 > Tato verze je staticky otestovaná, ne ověřená na původním serveru. Je to nová instalace, nikoli automatická aktualizace běžícího stacku. Pro zachování dat nejdřív čti [migraci](docs/MIGRATION.md).
 
